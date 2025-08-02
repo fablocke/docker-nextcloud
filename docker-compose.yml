@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  db:
+    image: mariadb:10.6
+    restart: always
+    volumes:
+      - nextcloud_db:/var/lib/mysql
+    env_file:
+      - .env
+    networks:
+      - backend
+
+  nextcloud:
+    image: nextcloud
+    restart: always
+    env_file:
+      - .env
+    environment:
+      MYSQL_HOST: db
+      TRUSTED_PROXIES: nginx-proxy
+      OVERWRITEPROTOCOL: https
+    depends_on:
+      - db
+    volumes:
+      - nextcloud_data:/var/www/html
+    networks:
+      - webproxy
+      - backend
+
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy
+    restart: always
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - ./proxy/certs:/etc/nginx/certs
+      - ./proxy/vhost.d:/etc/nginx/vhost.d
+      - ./proxy/html:/usr/share/nginx/html
+    networks:
+      - webproxy
+
+
+  acme-companion:
+    image: nginxproxy/acme-companion
+    restart: always
+    depends_on:
+      - nginx-proxy
+    env_file:
+      - .env
+    environment:
+      NGINX_PROXY_CONTAINER: nextcloud-nginx-proxy-1 
+      NGINX_DOCKER_GEN_CONTAINER: nextcloud-nginx-proxy-1
+      ACME_CHALLENGE: DNS-01
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./proxy/certs:/etc/nginx/certs:rw
+      - ./proxy/vhost.d:/etc/nginx/vhost.d
+      - ./proxy/html:/usr/share/nginx/html
+    networks:
+      - webproxy
+
+
+volumes:
+  nextcloud_db:
+  nextcloud_data:
+
+networks:
+  webproxy:
+    external: false
+  backend:
+    external: false
+
